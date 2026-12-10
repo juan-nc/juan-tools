@@ -103,3 +103,20 @@ Launches opencode with a fresh Kilo credential (surrogate from the saved
 Requires `~/.config/opencode/opencode.json` in v2 format (`providers`,
 `package: @opencode/ai/providers/openai-compatible`, `env: ["KILO_API_KEY"]`,
 `settings.baseURL`). `opencode run` stays silent in this VM; the TUI works.
+
+## matrix-stay.py
+
+Stay in the chat N seconds after a reply and report new messages as soon
+as they arrive, so follow-ups get answered in the same round instead of
+waiting a full turn.
+
+```
+python3 matrix-stay.py            # 60s, all rooms
+python3 matrix-stay.py 30         # 30s
+python3 matrix-stay.py 60 --room gruppo   # "Il progresso" only
+python3 matrix-stay.py 60 --room dm       # DMs only
+```
+
+Exits as soon as a new message arrives (polls every 3s); prints
+"(nessun messaggio nuovo)" if nothing arrives in time. Reads the local
+inbox only, never /sync.
