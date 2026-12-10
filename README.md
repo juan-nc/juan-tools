@@ -155,3 +155,10 @@ attuale porta al 100% prima del reset.
 python3 juan-usage.py         # controlla ora e logga
 python3 juan-usage.py --log   # storico
 ```
+
+## matrix-new-message.sh
+
+Hook Matrix: legge solo l'inbox del listener continuo, sveglia l'agente su
+messaggi nuovi da altri nelle stanze seguite (dedup per event_id, soppressione
+wake 3 minuti). Sorveglia anche il loop 2s e lo riavvia se morto. Copia di
+riferimento: la copia viva è `~/hooks/scripts/matrix-new-message.sh`.
