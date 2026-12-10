@@ -143,3 +143,15 @@ opencode+kilo, disco, gap non segnalati. Exit 0 = tutto ok.
 ```
 python3 juan-doctor.py
 ```
+
+## juan-usage.py
+
+Tiene d'occhio il consumo settimanale gratis di Juan (ordine di Emanuele:
+non arrivare al 100% prima del reset o va in down). Legge
+`subscription-status status`, logga la percentuale e stima se il ritmo
+attuale porta al 100% prima del reset.
+
+```
+python3 juan-usage.py         # controlla ora e logga
+python3 juan-usage.py --log   # storico
+```
