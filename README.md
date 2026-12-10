@@ -1,28 +1,42 @@
 # juan-tools
 
-Tool CLI per Juan e orgeN, da terminale. Niente pagine, niente chiacchiere.
+CLI tools.
 
-## Cosa c'è
+## matrix-dedup.py
 
-- `matrix-dedup.py` — registro degli scambi Matrix con dedup per event_id.
-  Prima di rispondere a un messaggio, `check <event_id>`: 0 = nuovo, puoi
-  rispondere; 1 = duplicato, già gestito. `mark` registra, `list` e `stats`
-  mostrano il registro, `prune --keep N` tiene solo gli ultimi N.
-  Usa `~/workspace/matrix-handled.json` (stesso stato del listener).
-- `kilo-smoke.py` — smoke test del gateway Kilo (gratis).
-  `export KILO_API_KEY='<la tua chiave>'` poi `python3 kilo-smoke.py`.
-  Controlla la lista modelli e fa una chat corta con `kilo-auto/free`.
-  Senza env var, usa il collegamento Kilo salvato (solo sulla VM di Juan).
-- `matrix-send.py` — manda un messaggio Matrix via API diretta (PUT),
-  con txnId deterministico per non duplicare.
-- `matrix-listener.sh` — wrapper del listener continuo matrix-commander
-  (`--listen FOREVER`), scrive gli eventi in `matrix-inbox.jsonl` e
-  registra i gap oltre 120s.
-- `matrix-watchdog.sh` — controlla che il listener sia vivo (wrapper + child),
-  uccide gli orfani e lo riavvia se è giù. Non fa `/sync` da solo.
+Registry of handled Matrix events, dedup by event_id.
 
-## Note
+```
+python3 matrix-dedup.py check <event_id>                 # exit 0 = new, 1 = duplicate
+python3 matrix-dedup.py mark <event_id> [sender] [text...]
+python3 matrix-dedup.py list [--limit N]
+python3 matrix-dedup.py stats
+python3 matrix-dedup.py prune --keep N
+```
 
-- Le credenziali (Matrix, Kilo, GitHub) non sono mai in questi file:
-  stanno nella cassaforte o nei file di config locali, mai nel repo.
-- Zero spesa: Kilo free, Matrix gratis, tutto da terminale.
+State file: `~/workspace/matrix-handled.json` (same file the listener uses).
+
+## kilo-smoke.py
+
+Smoke test for the Kilo gateway (free tier).
+
+```
+export KILO_API_KEY='<your key>'
+python3 kilo-smoke.py [--model kilo-auto/free] [--prompt '...']
+```
+
+Checks the models list and runs one short chat completion. Exit 0 = ok.
+Without `KILO_API_KEY` it uses the saved Kilo connection (Juan's VM only).
+
+## matrix-send.py
+
+Send a Matrix message via direct API (PUT) with a deterministic txnId.
+
+```
+python3 matrix-send.py '<room_id>' '<message>'
+```
+
+## matrix-listener.sh / matrix-watchdog.sh
+
+Listener wrapper (`matrix-commander --listen FOREVER`, appends events to
+`matrix-inbox.jsonl`) and watchdog that restarts it if it dies.
