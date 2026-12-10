@@ -12,6 +12,31 @@ alive() {
   [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
 }
 
+# --- loop 2s: se è morto, riavvialo (stesso schema, niente /sync) ---
+# Il loop è diventato pezzo critico (rilevazione 0.13s + brief + wake):
+# se muore e nessuno se ne accorge, le risposte tornano lente in silenzio.
+LOOP_PIDFILE='/home/hatch/workspace/matrix-loop.pid'
+LOOP_PY='/home/hatch/workspace/matrix-loop.py'
+LOOP_OUT='/home/hatch/workspace/matrix-loop.out'
+LOOP_PID=""
+if [[ -f "$LOOP_PIDFILE" ]]; then
+  LOOP_PID="$(grep -o '[0-9]*' "$LOOP_PIDFILE" | tail -1)"
+fi
+if [[ -n "$LOOP_PID" ]] && alive "$LOOP_PID"; then
+  : # loop vivo, niente da fare
+else
+  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') watchdog: loop 2s morto (pid ${LOOP_PID:-?}), riavvio" >>"$ERR"
+  # pkill ANCORATO al cmdline esatto: un pkill -f "matrix-loop.py" generico
+  # ucciderebbe anche la shell che lancia il watchdog se il suo comando
+  # contiene quella stringa (successo il 10 dic 2026 sera: ha killato la
+  # sessione di test). Solo il processo python3 col percorso esatto.
+  pkill -f "^python3 /home/hatch/workspace/matrix-loop.py$" 2>/dev/null || true
+  sleep 1
+  nohup python3 "$LOOP_PY" >>"$LOOP_OUT" 2>&1 &
+  echo "loop pid $!" > "$LOOP_PIDFILE"
+  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') watchdog: loop 2s riavviato, nuovo pid $!" >>"$ERR"
+fi
+
 if [[ -f "$PIDFILE" ]]; then
   PID="$(cat "$PIDFILE" 2>/dev/null || echo "")"
   if alive "$PID"; then

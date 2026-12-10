@@ -47,7 +47,9 @@ def main():
     check("listener", alive and n_listen == 1, f"pid {pid}, {n_listen} in ascolto" if alive else "giù o duplicato")
     inbox = os.path.join(WS, "matrix-inbox.jsonl")
     age = time.time() - os.path.getmtime(inbox) if os.path.exists(inbox) else -1
-    check("inbox fresca", 0 <= age < 300, f"{int(age)}s dall'ultima scrittura" if age >= 0 else "manca")
+    # Una stanza silenziosa NON è un buco: l'età dell'inbox da sola non dice
+    # che il listener è bloccato (il segnale vero sono i gap + il processo).
+    print(f"INFO inbox: {int(age)}s dall'ultima scrittura" if age >= 0 else "INFO inbox: manca")
     gaps = 0
     try:
         gaps = sum(1 for line in open(os.path.join(WS, "matrix-gaps.jsonl"))
