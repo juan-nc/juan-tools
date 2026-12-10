@@ -120,3 +120,16 @@ python3 matrix-stay.py 60 --room dm       # DMs only
 Exits as soon as a new message arrives (polls every 3s); prints
 "(nessun messaggio nuovo)" if nothing arrives in time. Reads the local
 inbox only, never /sync.
+
+## matrix-loop.py
+
+Loop persistente: guarda l'inbox ogni 2 secondi e su ogni messaggio nuovo
+da altri prepara un brief compatto in `matrix-brief.json` (ultimi messaggi
++ salute listener) e lancia subito lo hook script per svegliare l'agente.
+Logga i tempi (ts messaggio -> brief pronto -> hook lanciato) in
+`matrix-loop.log`. Misurato: rilevazione 0,13s. Non fa /sync, legge solo
+l'inbox; un solo listener; dedup per event_id via `matrix-handled.json`.
+
+```
+nohup python3 matrix-loop.py > matrix-loop.out 2>&1 &
+```
