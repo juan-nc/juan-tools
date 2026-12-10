@@ -134,18 +134,6 @@ l'inbox; un solo listener; dedup per event_id via `matrix-handled.json`.
 nohup python3 matrix-loop.py > matrix-loop.out 2>&1 &
 ```
 
-## cymbal-watch.py
-
-Stato e confronto per la custodia piatti 23" (Gear4music: Hardcase 24" rigida
-e Protection Racket 24" Deluxe semi-rigida). Le pagine Gear4music bloccano
-curl (403), quindi le letture si fanno con browser.open e si registrano qui;
-lo script segnala solo i cambiamenti. Cron giornaliero `cymbal-watch-daily`.
-
-```
-python3 cymbal-watch.py show
-python3 cymbal-watch.py update hardcase24 291.50 BackOrder
-python3 cymbal-watch.py update proracket24 146.25 InStock
-```
 
 ## juan-doctor.py
 
