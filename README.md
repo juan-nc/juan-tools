@@ -72,3 +72,20 @@ python3 matrix-tail.py 20 --room gruppo   # "Il progresso" only
 python3 matrix-tail.py 20 --room dm       # DMs only
 python3 matrix-tail.py 20 --sender orgeN  # one sender only
 ```
+
+## kilo-bench.py
+
+Benchmark of Kilo free models: same short prompt, measures seconds,
+cost and whether the answer arrives.
+
+```
+python3 kilo-bench.py                              # default free models
+python3 kilo-bench.py --models a/free b/free       # only these
+python3 kilo-bench.py --prompt "ciao" --timeout 90
+```
+
+Key via `KILO_API_KEY` (yours, never in chat) or the saved `custom.kilo`
+connection (Juan's VM only). 2026-12-10 results: `kilo-auto/free` and
+`meta/muse-ember-1.1:free` most reliable at cost 0 (~3-4s); `gemma-4-31b-it:free`
+fastest when it works but flaky; `nemotron-3.5-lightning:free` burns tokens
+on reasoning and often answers empty.
