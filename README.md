@@ -40,3 +40,11 @@ python3 matrix-send.py '<room_id>' '<message>'
 
 Listener wrapper (`matrix-commander --listen FOREVER`, appends events to
 `matrix-inbox.jsonl`) and watchdog that restarts it if it dies.
+
+## matrix-health.py
+
+Health check for the Matrix listener (one listener, fresh inbox, unreported gaps).
+
+```
+python3 matrix-health.py          # exit 0 = ok, 1 = problem
+```
