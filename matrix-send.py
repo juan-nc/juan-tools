@@ -29,11 +29,89 @@ p.add_argument("--for-event", default=None,
                     "collassano in un unico invio lato server")
 p.add_argument("--kind", default="reply", choices=["reply", "ack"],
                help="reply (default) o ack: cambia il namespace del txn")
+p.add_argument("--force", action="store_true",
+               help="salta il controllo anti-doppione (invia comunque)")
 p.add_argument("--retries", type=int, default=3)
 a = p.parse_args()
 
+# --- Controllo anti-doppione per contenuto (10 dic 2026 sera) ---
+# Il txnId deterministico collassa solo i giri che rispondono allo STESSO
+# evento: con una raffica di messaggi, giri concorrenti hanno risposto a
+# eventi diversi con testi quasi identici ("Firmato..." x6, 22:44-22:53) e il
+# server li ha accettati tutti. Qui, prima di inviare, leggo gli ultimi
+# messaggi della stanza: se il mio ultimo messaggio è di meno di 5 minuti fa
+# e condivide almeno metà delle parole con quello nuovo, non invio (exit 0,
+# "SKIP"). Se il controllo fallisce per qualsiasi motivo, invio comunque
+# (fail open: un controllo rotto non deve mai bloccare una risposta vera).
+import re
+import time
+
+BODY = " ".join(a.body)
+
+def _words(text):
+    return set(w for w in re.split(r"[^0-9a-zàèéìòù]+", text.lower()) if len(w) >= 2)
+
+
+def _is_duplicate(room, body, creds):
+    try:
+        hs = creds["homeserver"].rstrip("/")
+        tok = creds["access_token"]
+        my_id = creds.get("user_id", "@juan-nc:matrix.org")
+        url = (
+            f"{hs}/_matrix/client/v3/rooms/"
+            f"{urllib.parse.quote(room, safe='')}/messages?dir=b&limit=10"
+        )
+        proxy = os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY")
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".curlrc") as cf:
+            cf.write(f'url = "{url}"\n')
+            cf.write(f'header = "Authorization: Bearer {tok}"\n')
+            cfg = cf.name
+        os.chmod(cfg, 0o600)
+        env = dict(os.environ)
+        if proxy:
+            env["https_proxy"] = proxy
+        cp = subprocess.run(
+            ["curl", "-sS", "-K", cfg], capture_output=True, timeout=20, env=env
+        )
+        os.unlink(cfg)
+        if cp.returncode != 0:
+            return None
+        data = json.loads(cp.stdout.decode("utf-8", "replace"))
+        now_ms = int(time.time() * 1000)
+        for ev in data.get("chunk", []):
+            if ev.get("type") != "m.room.message":
+                continue
+            if ev.get("sender") != my_id:
+                continue
+            ts = ev.get("origin_server_ts", 0)
+            if now_ms - ts > 300_000:  # più vecchio di 5 minuti: non è un doppione
+                return None
+            old = (ev.get("content", {}) or {}).get("body", "")
+            wa, wb = _words(old), _words(body)
+            if not wa or not wb:
+                return None
+            sim = len(wa & wb) / len(wa | wb)
+            if sim >= 0.5:
+                # ora CET (VM in UTC, +1 in inverno) per i log leggibili
+                when = time.strftime(
+                    "%H:%M:%S", time.gmtime(ts / 1000 + 3600))
+                return f"ultimo mio messaggio alle {when} CET, somiglianza {sim:.2f}"
+            return None  # l'ultimo mio messaggio è diverso: si può inviare
+        return None
+    except Exception as e:  # noqa: BLE001 - fail open
+        print(f"avviso: controllo doppioni fallito ({type(e).__name__}), invio comunque",
+              file=sys.stderr)
+        return None
+
+
 with open(os.path.expanduser("~/workspace/matrix-credentials.json")) as f:
     creds = json.load(f)
+
+if not a.force:
+    dup = _is_duplicate(a.room, BODY, creds)
+    if dup:
+        print(f"SKIP doppione: {dup}")
+        sys.exit(0)
 
 homeserver = creds["homeserver"].rstrip("/")
 token = creds["access_token"]

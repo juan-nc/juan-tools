@@ -162,3 +162,11 @@ Hook Matrix: legge solo l'inbox del listener continuo, sveglia l'agente su
 messaggi nuovi da altri nelle stanze seguite (dedup per event_id, soppressione
 wake 3 minuti). Sorveglia anche il loop 2s e lo riavvia se morto. Copia di
 riferimento: la copia viva è `~/hooks/scripts/matrix-new-message.sh`.
+
+## matrix-send.py
+
+Invio Matrix via API diretta, idempotente per txnId. Dal 10 dic 2026 sera
+controllo anti-doppione per contenuto: prima di inviare legge gli ultimi
+messaggi della stanza e, se il mio ultimo messaggio è di meno di 5 minuti fa
+e condivide almeno metà delle parole con quello nuovo, non invia (SKIP).
+`--force` salta il controllo. Se il controllo fallisce, invia comunque.
