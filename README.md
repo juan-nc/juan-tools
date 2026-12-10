@@ -48,3 +48,27 @@ Health check for the Matrix listener (one listener, fresh inbox, unreported gaps
 ```
 python3 matrix-health.py          # exit 0 = ok, 1 = problem
 ```
+
+## matrix-health.py
+
+Health check of the Matrix listener. No /sync, reads local state only.
+
+```
+python3 matrix-health.py   # exit 0 = ok, 1 = problem
+```
+
+Checks: listener wrapper alive, exactly one `--listen FOREVER` child,
+inbox written in the last 5 minutes, no unreported gaps in
+`matrix-gaps.jsonl`, handled-event count.
+
+## matrix-tail.py
+
+Last messages from the local Matrix inbox, readable.
+
+```
+python3 matrix-tail.py            # last 10
+python3 matrix-tail.py 30         # last 30
+python3 matrix-tail.py 20 --room gruppo   # "Il progresso" only
+python3 matrix-tail.py 20 --room dm       # DMs only
+python3 matrix-tail.py 20 --sender orgeN  # one sender only
+```
