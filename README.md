@@ -89,3 +89,17 @@ connection (Juan's VM only). 2026-12-10 results: `kilo-auto/free` and
 `meta/muse-ember-1.1:free` most reliable at cost 0 (~3-4s); `gemma-4-31b-it:free`
 fastest when it works but flaky; `nemotron-3.5-lightning:free` burns tokens
 on reasoning and often answers empty.
+
+## opencode-kilo
+
+Launches opencode with a fresh Kilo credential (surrogate from the saved
+`custom.kilo` connection, in memory only, never in a file).
+
+```
+~/workspace/opencode-kilo            # TUI, default model kilo/kilo-auto/free
+~/workspace/opencode-kilo models     # list models
+```
+
+Requires `~/.config/opencode/opencode.json` in v2 format (`providers`,
+`package: @opencode/ai/providers/openai-compatible`, `env: ["KILO_API_KEY"]`,
+`settings.baseURL`). `opencode run` stays silent in this VM; the TUI works.

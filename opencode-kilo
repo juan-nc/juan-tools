@@ -1,0 +1,11 @@
+#!/bin/bash
+# opencode-kilo — lancia opencode con la chiave Kilo fresca.
+# La chiave vera non è mai in chiaro: si prende un surrogate dal collegamento
+# salvato custom.kilo, valido solo in memoria per questo processo, mai su file.
+export KILO_API_KEY="$(python3 -c "
+import sys
+sys.path.insert(0, '/opt/muse/skills/custom-connector-setup/bin')
+from dynamic_credentials import dynamic_credential_entry
+print(dynamic_credential_entry('custom.kilo')['surrogate'])
+")"
+exec ~/.opencode/bin/opencode "$@"
