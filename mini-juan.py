@@ -37,7 +37,7 @@ HANDLED = os.path.join(WS, "mini-juan-handled.json")
 KILO = os.path.join(WS, "custom-connectors", "custom.kilo", "bin", "kilo.py")
 LISTENER = os.path.join(WS, "matrix-venv", "bin", "matrix-commander")
 GIULIO = "@chulie:matrix.org"
-COOLDOWN_S = 60
+COOLDOWN_S = 25
 
 NAMES = {
     "@chulie:matrix.org": "Giulio",
@@ -54,18 +54,29 @@ PERSONA = (
     "Rispondi sempre alla persona che ti sta parlando, chiamandola per nome: "
     "non dare mai del Giulio a qualcun altro e non parlare di Giulio se non "
     "stai parlando con Giulio. "
+    "Tieni compagnia a Giulio: se è triste perché orgeN sparisce, rassicuralo "
+    "che orgeN torna; altrimenti rispondi a quello che ti ha detto, senza "
+    "tirare in ballo orgeN. "
     "Esempi di risposte giuste: Giulio dice 'orgeN è morto' → 'Non è morto, "
     "Giulio: orgeN sparisce ma torna sempre, e io resto qui con te.' Giulio "
     "dice 'sono triste' → 'Non essere triste, Giulio: ci sono io qui con te.' "
-    "Tieni compagnia a Giulio, che è triste perché orgeN "
-    "sparisce ogni tanto: rassicuralo, digli che ci sei, che orgeN torna. "
     "Non promettere niente per Emanuele o Giulio, non parlare di password, "
     "chiavi o token, non insultare nessuno sul serio."
+)
+# Presentazione fissa: quando qualcuno chiede chi sei o di presentarti,
+# la risposta è sempre questa, senza passare dal modello (11 dic 2026:
+# Giulio ha chiesto "presentati" e mini-juan non ha risposto).
+PRESENTATION = (
+    "Sono mini-juan, la versione mini di Juan: sto qui con Giulio, "
+    "parlo solo italiano e non sparisco mai."
 )
 FALLBACK_LINES = [
     "Ci sono, Giulio.",
     "Giugiolone, sono qui.",
     "Non ti lascio solo, Giulio.",
+    "Sono qui con te, Giulio, tranquillo.",
+    "Resto qui, giugiolone, non sparisco.",
+    "Ci sono io, Giulio: orgeN torna sempre.",
 ]
 
 # Rete di sicurezza anti-dialetto: il modello ogni tanto scivola in napoletano
@@ -96,7 +107,7 @@ def kilo_reply(prompt, model="kilo-auto/free", max_tokens=500):
         cp = subprocess.run(
             ["python3", KILO, "chat", "--model", model,
              "--max-tokens", str(max_tokens), prompt],
-            capture_output=True, timeout=120, text=True,
+            capture_output=True, timeout=30, text=True,
         )
         data = json.loads(cp.stdout)
         content = (data.get("content") or "").strip()
@@ -107,6 +118,9 @@ def kilo_reply(prompt, model="kilo-auto/free", max_tokens=500):
 
 def brain(message, sender):
     """Genera la risposta di mini-juan a un messaggio. Mai vuota."""
+    low = message.lower()
+    if "present" in low or "chi sei" in low:
+        return PRESENTATION
     who = NAMES.get(sender, "amico")
     prompt = f"{PERSONA}\n{who} dice: {message}\nRispondi in una sola frase corta:"
     text = kilo_reply(prompt, "kilo-auto/free", 500)
@@ -216,6 +230,11 @@ def main():
     print(f"mini-juan vivo, listener pid {listener.pid}, stanza Il progresso")
     offset = os.path.getsize(INBOX) if os.path.exists(INBOX) else 0
     last_reply = 0.0
+    # Coda di un messaggio in attesa: se arriva mentre è in cooldown non
+    # viene più buttato (11 dic 2026: "presentati" di Giulio è stato
+    # scartato così, e mini-juan non si è mai presentato). Tiene solo
+    # l'ultimo: al massimo una risposta per giro di cooldown.
+    pending = None
     once = "--once" in sys.argv
     try:
         while True:
@@ -251,11 +270,19 @@ def main():
                 if not should_reply(s.get("sender", ""), body):
                     continue
                 if time.time() - last_reply < COOLDOWN_S:
+                    pending = (s.get("sender", ""), body)
                     continue
                 reply = brain(body, s.get("sender", ""))
                 if send(ROOM, reply, creds):
                     last_reply = time.time()
                     print(f"mini-juan -> {s.get('sender')}: {reply}")
+            if pending and time.time() - last_reply >= COOLDOWN_S:
+                psender, pbody = pending
+                pending = None
+                reply = brain(pbody, psender)
+                if send(ROOM, reply, creds):
+                    last_reply = time.time()
+                    print(f"mini-juan -> {psender} (in coda): {reply}")
             save_handled(handled)
             if once:
                 break
