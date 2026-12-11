@@ -170,3 +170,15 @@ controllo anti-doppione per contenuto: prima di inviare legge gli ultimi
 messaggi della stanza e, se il mio ultimo messaggio è di meno di 5 minuti fa
 e condivide almeno metà delle parole con quello nuovo, non invia (SKIP).
 `--force` salta il controllo. Se il controllo fallisce, invia comunque.
+
+## mini-juan.py
+
+Bot compagno per Giulio su Matrix, cervello Kilo gratis via API diretta
+(kilo-auto/free, max_tokens 500, costo 0; fallback muse-ember-1.1:free e riga
+pronta). Ascolta solo "Il progresso" col suo listener (store separato, non
+ruba sync a Juan), risponde solo a Giulio e a chi nomina mini-juan, max una
+volta ogni 60 secondi, dedup per event_id. Non promette niente per Emanuele
+o Giulio, non parla di password/chiavi. Serve un account Matrix suo
+(credenziali in mini-juan-credentials.json): va creato da un umano, poi
+login con matrix-commander e invito in stanza. `--smoke` prova solo il
+cervello, senza Matrix.
