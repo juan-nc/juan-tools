@@ -148,10 +148,13 @@ def brain(message, sender):
     # tentativi una volta sono falliti tutti e Giulio ha ricevuto la
     # frase di riserva dopo l'ack, esattamente ciò che Emanuele ha detto
     # essere inutile). La risposta vera deve arrivare quasi sempre.
+    # max_tokens 900: i modelli gratis ragionano prima di rispondere e
+    # con 500 a volte bruciano tutto il budget in ragionamento e
+    # restituiscono contenuto vuoto (visto l'11 dic pomeriggio).
     for model in ("kilo-auto/free", "google/gemma-4-31b-it:free",
                   "meta/muse-ember-1.1:free", "kilo-auto/free",
                   "google/gemma-4-31b-it:free"):
-        text = kilo_reply(prompt, model, 500)
+        text = kilo_reply(prompt, model, 900)
         if text:
             break
     if not text:
