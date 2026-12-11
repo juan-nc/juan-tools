@@ -156,7 +156,7 @@ def main():
         env["https_proxy"] = proxy
     listener = subprocess.Popen(
         [LISTENER, "--listen", "FOREVER", "--output", "JSON",
-         "--credentials", CREDS, "--store", STORE, "--room", ROOM,
+         "--credentials", CREDS, "--store", STORE,
          "--proxy", proxy or ""],
         stdout=open(INBOX, "a"), stderr=subprocess.DEVNULL, env=env,
     )
