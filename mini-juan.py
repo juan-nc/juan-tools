@@ -144,7 +144,13 @@ def brain(message, sender):
     who = NAMES.get(sender, "amico")
     prompt = f"{PERSONA}\n{who} dice: {message}\nRispondi in una sola frase corta:"
     text = ""
-    for model in ("kilo-auto/free", "meta/muse-ember-1.1:free", "kilo-auto/free"):
+    # Cinque tentativi ruotando i modelli gratis (11 dic 2026: con tre
+    # tentativi una volta sono falliti tutti e Giulio ha ricevuto la
+    # frase di riserva dopo l'ack, esattamente ciò che Emanuele ha detto
+    # essere inutile). La risposta vera deve arrivare quasi sempre.
+    for model in ("kilo-auto/free", "google/gemma-4-31b-it:free",
+                  "meta/muse-ember-1.1:free", "kilo-auto/free",
+                  "google/gemma-4-31b-it:free"):
         text = kilo_reply(prompt, model, 500)
         if text:
             break
