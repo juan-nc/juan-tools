@@ -122,6 +122,22 @@ else
   fi
 fi
 
+# --- mini-juan: se è morto, riavvialo subito (come il loop) ---
+# mini-juan è autonomo (risponde da solo in gruppo), ma se il daemon muore
+# nessuno lo riavvia: qui il controllo ogni 15s lo fa ripartire da solo,
+# così Juan non deve farlo partire a mano. Stesso schema del loop:
+# pkill ANCORATO, uccidi prima l'eventuale listener orfano (due listener
+# in sync parallela si rubano i messaggi to-device).
+if ! pgrep -f "^python3 (-u )?/home/hatch/workspace/mini-juan.py$" >/dev/null 2>&1; then
+  pkill -f "mini-juan-credentials.json" 2>/dev/null || true
+  pkill -f "^python3 (-u )?/home/hatch/workspace/mini-juan.py$" 2>/dev/null || true
+  sleep 1
+  if ! pgrep -f "^python3 (-u )?/home/hatch/workspace/mini-juan.py$" >/dev/null 2>&1; then
+    nohup python3 -u '/home/hatch/workspace/mini-juan.py' >>'/home/hatch/workspace/mini-juan.log' 2>&1 &
+    log "matrix hook: mini-juan riavviato" '{}' || true
+  fi
+fi
+
 if [[ ! -f "$LOG" ]]; then
   silent "no-inbox" '{}'
 fi

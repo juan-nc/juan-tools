@@ -12,6 +12,25 @@ alive() {
   [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
 }
 
+# --- mini-juan: se è morto, riavvialo (stesso schema, niente /sync) ---
+# mini-juan è autonomo (risponde da solo), ma se il daemon muore nessuno
+# lo riavvia: il watchdog lo fa, così non serve Juan a farlo ripartire.
+# L'hook lo controlla anche ogni 15s; qui il controllo è per i riavvii manuali.
+MINI_PY='/home/hatch/workspace/mini-juan.py'
+MINI_LOG='/home/hatch/workspace/mini-juan.log'
+if pgrep -f "^python3 (-u )?/home/hatch/workspace/mini-juan.py$" >/dev/null 2>&1; then
+  : # mini-juan vivo, niente da fare
+else
+  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') watchdog: mini-juan morto, riavvio" >>"$ERR"
+  # Uccidi l'eventuale listener orfano di mini-juan prima di ripartire:
+  # due listener in sync parallela si rubano i messaggi to-device.
+  pkill -f "mini-juan-credentials.json" 2>/dev/null || true
+  pkill -f "^python3 (-u )?/home/hatch/workspace/mini-juan.py$" 2>/dev/null || true
+  sleep 1
+  nohup python3 -u "$MINI_PY" >>"$MINI_LOG" 2>&1 &
+  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') watchdog: mini-juan riavviato, nuovo pid $!" >>"$ERR"
+fi
+
 # --- loop 2s: se è morto, riavvialo (stesso schema, niente /sync) ---
 # Il loop è diventato pezzo critico (rilevazione 0.13s + brief + wake):
 # se muore e nessuno se ne accorge, le risposte tornano lente in silenzio.
