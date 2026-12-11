@@ -40,11 +40,21 @@ def pid_alive(pidfile):
 
 
 def main():
-    # listener
+    # listener: Juan e mini-juan hanno ognuno il suo (dal 11 dic 2026).
+    # Conta per percorso credenziali, escludendo le shell che citano il
+    # pattern nel comando (falsi positivi: è successo, contava 3 invece di 2).
     alive, pid = pid_alive(os.path.join(WS, "matrix-listener.pid"))
     out = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
-    n_listen = sum(1 for l in out.splitlines() if "matrix-commander" in l and "--listen" in l and "FOREVER" in l)
-    check("listener", alive and n_listen == 1, f"pid {pid}, {n_listen} in ascolto" if alive else "giù o duplicato")
+    n_juan = n_mini = 0
+    for l in out.splitlines():
+        if "matrix-commander" not in l or "--listen" not in l or "FOREVER" not in l:
+            continue
+        if "mini-juan-credentials.json" in l:
+            n_mini += 1
+        elif "matrix-credentials.json" in l:
+            n_juan += 1
+    check("listener", alive and n_juan == 1, f"pid {pid}, {n_juan} in ascolto" if alive else "giù o duplicato")
+    check("listener mini-juan", n_mini == 1, f"{n_mini} in ascolto")
     inbox = os.path.join(WS, "matrix-inbox.jsonl")
     age = time.time() - os.path.getmtime(inbox) if os.path.exists(inbox) else -1
     # Una stanza silenziosa NON è un buco: l'età dell'inbox da sola non dice
