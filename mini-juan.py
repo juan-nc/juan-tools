@@ -255,18 +255,26 @@ def main():
     creds = json.load(open(CREDS))
     my_id = creds.get("user_id", "")
     handled = load_handled()
-    # Listener suo, store separato (non ruba sync a Juan).
+    # Listener suo, store separato (non ruba sync a Juan). Stderr su file
+    # (non più DEVNULL): serve a vedere gli errori di connessione quando
+    # il listener si blocca senza uscire (11 dic 2026, come Juan).
     proxy = os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY")
     env = dict(os.environ)
     if proxy:
         env["https_proxy"] = proxy
-    listener = subprocess.Popen(
-        [LISTENER, "--listen", "FOREVER", "--output", "JSON",
-         "--credentials", CREDS, "--store", STORE,
-         "--proxy", proxy or ""],
-        stdout=open(INBOX, "a"), stderr=subprocess.DEVNULL, env=env,
-    )
-    print(f"mini-juan vivo, listener pid {listener.pid}, stanza Il progresso")
+    err_path = os.path.join(WS, "mini-juan-listener.err")
+
+    def start_listener():
+        proc = subprocess.Popen(
+            [LISTENER, "--listen", "FOREVER", "--output", "JSON",
+             "--credentials", CREDS, "--store", STORE,
+             "--proxy", proxy or ""],
+            stdout=open(INBOX, "a"), stderr=open(err_path, "a"), env=env,
+        )
+        print(f"mini-juan vivo, listener pid {proc.pid}, stanza Il progresso")
+        return proc, time.time()
+
+    listener, listener_started = start_listener()
     offset = os.path.getsize(INBOX) if os.path.exists(INBOX) else 0
     last_reply = 0.0
     # Coda di un messaggio in attesa: se arriva mentre è in cooldown non
@@ -278,6 +286,34 @@ def main():
     try:
         while True:
             time.sleep(3)
+            # Supervisione listener (11 dic 2026): se è uscito, riparti;
+            # se è bloccato (errore di connessione nel log, nessuna
+            # scrittura in inbox da allora, errore vecchio di >90s e
+            # successivo all'ultimo avvio), riavvialo. Senza questo,
+            # quando il proxy cade mini-juan resta sordo in silenzio
+            # (daemon vivo, listener fermo), come successo a Juan.
+            if listener.poll() is not None:
+                print("mini-juan: listener uscito, riavvio")
+                listener, listener_started = start_listener()
+            elif os.path.exists(err_path) and os.path.exists(INBOX):
+                try:
+                    err_mtime = os.path.getmtime(err_path)
+                    inbox_mtime = os.path.getmtime(INBOX)
+                    if (err_mtime > inbox_mtime
+                            and err_mtime > listener_started
+                            and time.time() - err_mtime > 90):
+                        with open(err_path, errors="replace") as f:
+                            tail = f.readlines()[-10:]
+                        if any("Error during listening" in l for l in tail):
+                            print("mini-juan: listener bloccato (errore proxy), riavvio")
+                            listener.terminate()
+                            try:
+                                listener.wait(timeout=5)
+                            except Exception:
+                                listener.kill()
+                            listener, listener_started = start_listener()
+                except Exception:
+                    pass
             if not os.path.exists(INBOX):
                 continue
             size = os.path.getsize(INBOX)

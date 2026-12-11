@@ -59,12 +59,38 @@ else
   echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') watchdog: loop 2s riavviato, nuovo pid $!" >>"$ERR"
 fi
 
+LOG='/home/hatch/workspace/matrix-inbox.jsonl'
+# Figlio di Juan: pattern ANCORATO alle sue credenziali. Un pattern
+# generico "matrix-commander.*--listen FOREVER" matcherebbe anche il
+# listener di mini-juan (e la shell che contiene quella stringa).
+JUAN_CHILD="^/home/hatch/workspace/matrix-venv/bin/python3 /home/hatch/workspace/matrix-venv/bin/matrix-commander.*/home/hatch/workspace/matrix-credentials.json"
+
 if [[ -f "$PIDFILE" ]]; then
   PID="$(cat "$PIDFILE" 2>/dev/null || echo "")"
   if alive "$PID"; then
-    # Controlla anche che il figlio matrix-commander esista: se il wrapper
-    # è vivo ma il figlio è morto da più di 60s, il wrapper è bloccato.
-    if pgrep -f "matrix-commander.*--listen FOREVER" >/dev/null 2>&1; then
+    # Controlla anche che il figlio matrix-commander di Juan esista: se il
+    # wrapper è vivo ma il figlio è assente, il wrapper è bloccato.
+    if pgrep -f "$JUAN_CHILD" >/dev/null 2>&1; then
+      # Listener BLOCCATO (11 dic 2026, stesso controllo dell'hook): il
+      # proxy egress cade, matrix-commander logga l'errore di connessione
+      # ma non esce e non sincronizza più. Segnale: ultimo errore DOPO
+      # l'ultimo "listener start", nessuna scrittura in inbox da allora,
+      # errore vecchio di >90s. Cura: uccidi solo il figlio, il wrapper
+      # lo riavvia in 5s e la sync riparte recuperando i messaggi.
+      if [[ -f "$ERR" && -f "$LOG" ]]; then
+        NOW_S="$(date +%s)"
+        ERR_MTIME="$(stat -c %Y "$ERR" 2>/dev/null || echo 0)"
+        LOG_MTIME="$(stat -c %Y "$LOG" 2>/dev/null || echo 0)"
+        if (( ERR_MTIME > LOG_MTIME && NOW_S - ERR_MTIME > 90 )); then
+          TAIL_ERR="$(tail -30 "$ERR" 2>/dev/null || true)"
+          LAST_ERR_LINE="$(printf '%s\n' "$TAIL_ERR" | grep -n "Error during listening" | tail -1 | cut -d: -f1 || true)"
+          LAST_START_LINE="$(printf '%s\n' "$TAIL_ERR" | grep -n "listener start" | tail -1 | cut -d: -f1 || true)"
+          if [[ -n "${LAST_ERR_LINE:-}" && "${LAST_ERR_LINE:-0}" -gt "${LAST_START_LINE:-0}" ]]; then
+            echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') watchdog: listener bloccato (errore proxy, sync fermo), uccido il figlio per riavvio" >>"$ERR"
+            pkill -f "$JUAN_CHILD" 2>/dev/null || true
+          fi
+        fi
+      fi
       exit 0
     fi
     echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') watchdog: wrapper vivo (pid $PID) ma figlio matrix-commander assente, riavvio wrapper" >>"$ERR"
@@ -75,16 +101,17 @@ else
   echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') watchdog: pidfile assente, avvio listener" >>"$ERR"
 fi
 
-# Uccidi eventuali wrapper zombie prima di ripartire, e SOPRATTUTTO i figli
-# matrix-commander orfani: se ne resta uno vivo mentre il nuovo wrapper ne
-# parte un altro, ci sono due listener in sync parallela e si rubano i
-# messaggi to-device (è successo l'11:06, trovati 3 processi).
+# Uccidi eventuali wrapper zombie prima di ripartire, e SOPRATTUTTO il
+# figlio matrix-commander di Juan se è rimasto orfano: se resta vivo
+# mentre il nuovo wrapper ne parte un altro, ci sono due listener in
+# sync parallela e si rubano i messaggi to-device. Pattern ANCORATI:
+# mai uccidere il listener di mini-juan (ha le sue credenziali).
 if [[ -n "${PID:-}" ]]; then
   kill "$PID" 2>/dev/null || true
   sleep 1
 fi
-pkill -f "matrix-listener.sh" 2>/dev/null || true
-pkill -f "matrix-commander.*--listen FOREVER" 2>/dev/null || true
+pkill -f "^/usr/bin/env bash /home/hatch/workspace/matrix-listener.sh$|^/bin/bash /home/hatch/workspace/matrix-listener.sh$" 2>/dev/null || true
+pkill -f "$JUAN_CHILD" 2>/dev/null || true
 sleep 2
 nohup "$LISTENER_SH" >/dev/null 2>&1 &
 sleep 3

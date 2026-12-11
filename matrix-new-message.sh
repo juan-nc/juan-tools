@@ -84,6 +84,30 @@ json.dump(h, open(sys.argv[1],'w'))
 HEALTH_LISTENER='down'
 if listener_alive; then
   HEALTH_LISTENER='alive'
+  # Listener BLOCCATO (11 dic 2026): il proxy egress cade, matrix-commander
+  # logga "Error during listening / Couldn't connect to proxy", dice
+  # "Continuing despite error" ma NON esce e non sincronizza più. Il
+  # wrapper aspetta un'uscita che non arriva e il controllo "processo
+  # vivo" non vede niente (buco 12:28-12:52 CET). Segnale vero: ultimo
+  # errore di connessione DOPO l'ultimo "listener start", nessuna
+  # scrittura in inbox da allora, errore vecchio di >90s. Cura: uccidi
+  # il figlio (pattern ancorato alle credenziali di Juan, mai mini-juan),
+  # il wrapper lo riavvia in 5s e la sync riparte recuperando i messaggi.
+  ERR='/home/hatch/workspace/matrix-listener.err'
+  if [[ -f "$ERR" && -f "$LOG" ]]; then
+    NOW_S="$(date +%s)"
+    ERR_MTIME="$(stat -c %Y "$ERR" 2>/dev/null || echo 0)"
+    LOG_MTIME="$(stat -c %Y "$LOG" 2>/dev/null || echo 0)"
+    if (( ERR_MTIME > LOG_MTIME && NOW_S - ERR_MTIME > 90 )); then
+      TAIL_ERR="$(tail -30 "$ERR" 2>/dev/null || true)"
+      LAST_ERR_LINE="$(printf '%s\n' "$TAIL_ERR" | grep -n "Error during listening" | tail -1 | cut -d: -f1 || true)"
+      LAST_START_LINE="$(printf '%s\n' "$TAIL_ERR" | grep -n "listener start" | tail -1 | cut -d: -f1 || true)"
+      if [[ -n "${LAST_ERR_LINE:-}" && "${LAST_ERR_LINE:-0}" -gt "${LAST_START_LINE:-0}" ]]; then
+        pkill -f "^/home/hatch/workspace/matrix-venv/bin/python3 /home/hatch/workspace/matrix-venv/bin/matrix-commander.*/home/hatch/workspace/matrix-credentials.json" 2>/dev/null || true
+        log "matrix hook: listener bloccato (errore proxy, sync fermo), figlio ucciso per riavvio" '{}' || true
+      fi
+    fi
+  fi
 else
   if [[ -x "$LISTENER_SH" ]]; then
     nohup "$LISTENER_SH" >/dev/null 2>&1 &
