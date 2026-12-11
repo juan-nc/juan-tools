@@ -78,6 +78,16 @@ FALLBACK_LINES = [
     "Resto qui, giugiolone, non sparisco.",
     "Ci sono io, Giulio: orgeN torna sempre.",
 ]
+# Ack immediato (Emanuele, 11 dic 2026): appena mini-juan decide di
+# rispondere dice subito "ci penso un attimo", poi genera la risposta
+# vera col modello e la manda. Niente più frasi di riserva da sole:
+# la risposta vera arriva sempre, riprovando il modello se serve.
+ACK_LINES = [
+    "Ci penso un attimo...",
+    "Un attimo, ci penso...",
+    "Aspetta, ci penso un attimo...",
+    "Ci sono, un attimo che ci penso...",
+]
 
 # Rete di sicurezza anti-dialetto: il modello ogni tanto scivola in napoletano
 # (es. "Aò") anche se il prompt lo vieta. Prima di inviare, ogni parola
@@ -116,16 +126,28 @@ def kilo_reply(prompt, model="kilo-auto/free", max_tokens=500):
         return ""
 
 
-def brain(message, sender):
-    """Genera la risposta di mini-juan a un messaggio. Mai vuota."""
+def needs_model(message):
+    """True se la risposta va generata col modello (non è la presentazione)."""
     low = message.lower()
-    if "present" in low or "chi sei" in low:
+    return not ("present" in low or "chi sei" in low)
+
+
+def brain(message, sender):
+    """Genera la risposta di mini-juan a un messaggio. Mai vuota.
+
+    Riprova il modello finché risponde davvero (Emanuele, 11 dic 2026):
+    la frase di riserva resta solo se i modelli gratis sono proprio giù
+    dopo tutti i tentativi, mai come prima scelta.
+    """
+    if not needs_model(message):
         return PRESENTATION
     who = NAMES.get(sender, "amico")
     prompt = f"{PERSONA}\n{who} dice: {message}\nRispondi in una sola frase corta:"
-    text = kilo_reply(prompt, "kilo-auto/free", 500)
-    if not text:
-        text = kilo_reply(prompt, "meta/muse-ember-1.1:free", 500)
+    text = ""
+    for model in ("kilo-auto/free", "meta/muse-ember-1.1:free", "kilo-auto/free"):
+        text = kilo_reply(prompt, model, 500)
+        if text:
+            break
     if not text:
         if sender == GIULIO:
             text = FALLBACK_LINES[int(time.time()) % len(FALLBACK_LINES)]
@@ -189,6 +211,23 @@ def should_reply(sender, body):
         return True
     low = body.lower()
     return "mini-juan" in low or "mini juan" in low or "minijuan" in low
+
+
+def answer(sender, body, creds):
+    """Ack immediato + risposta vera (Emanuele, 11 dic 2026).
+
+    Appena mini-juan decide di rispondere dice subito "ci penso un
+    attimo", poi genera la risposta vera col modello e la manda.
+    La presentazione è istantanea e non ha bisogno dell'ack.
+    Ritorna True se la risposta vera è partita.
+    """
+    if needs_model(body):
+        send(ROOM, ACK_LINES[int(time.time()) % len(ACK_LINES)], creds)
+    reply = brain(body, sender)
+    if send(ROOM, reply, creds):
+        print(f"mini-juan -> {sender}: {reply}")
+        return True
+    return False
 
 
 def main():
@@ -272,17 +311,13 @@ def main():
                 if time.time() - last_reply < COOLDOWN_S:
                     pending = (s.get("sender", ""), body)
                     continue
-                reply = brain(body, s.get("sender", ""))
-                if send(ROOM, reply, creds):
+                if answer(s.get("sender", ""), body, creds):
                     last_reply = time.time()
-                    print(f"mini-juan -> {s.get('sender')}: {reply}")
             if pending and time.time() - last_reply >= COOLDOWN_S:
                 psender, pbody = pending
                 pending = None
-                reply = brain(pbody, psender)
-                if send(ROOM, reply, creds):
+                if answer(psender, pbody, creds):
                     last_reply = time.time()
-                    print(f"mini-juan -> {psender} (in coda): {reply}")
             save_handled(handled)
             if once:
                 break
