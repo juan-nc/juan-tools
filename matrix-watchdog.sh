@@ -24,7 +24,10 @@ else
   echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') watchdog: mini-juan morto, riavvio" >>"$ERR"
   # Uccidi l'eventuale listener orfano di mini-juan prima di ripartire:
   # due listener in sync parallela si rubano i messaggi to-device.
-  pkill -f "mini-juan-credentials.json" 2>/dev/null || true
+  # Pattern ANCORATO al cmdline del listener (vedi hook: un pattern
+  # generico "mini-juan-credentials.json" ucciderebbe la shell che
+  # contiene quella stringa).
+  pkill -f "^/home/hatch/workspace/matrix-venv/bin/python3 /home/hatch/workspace/matrix-venv/bin/matrix-commander.*mini-juan-credentials.json" 2>/dev/null || true
   pkill -f "^python3 (-u )?/home/hatch/workspace/mini-juan.py$" 2>/dev/null || true
   sleep 1
   nohup python3 -u "$MINI_PY" >>"$MINI_LOG" 2>&1 &

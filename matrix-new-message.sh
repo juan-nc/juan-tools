@@ -129,7 +129,12 @@ fi
 # pkill ANCORATO, uccidi prima l'eventuale listener orfano (due listener
 # in sync parallela si rubano i messaggi to-device).
 if ! pgrep -f "^python3 (-u )?/home/hatch/workspace/mini-juan.py$" >/dev/null 2>&1; then
-  pkill -f "mini-juan-credentials.json" 2>/dev/null || true
+  # Listener orfano: pattern ANCORATO al cmdline del listener di mini-juan
+  # (python3 + matrix-commander + credenziali mini-juan). Un pattern
+  # generico "mini-juan-credentials.json" ucciderebbe anche la shell che
+  # contiene quella stringa (successo l'11 dic 2026 notte: ha killato la
+  # sessione di test). Solo il listener vero.
+  pkill -f "^/home/hatch/workspace/matrix-venv/bin/python3 /home/hatch/workspace/matrix-venv/bin/matrix-commander.*mini-juan-credentials.json" 2>/dev/null || true
   pkill -f "^python3 (-u )?/home/hatch/workspace/mini-juan.py$" 2>/dev/null || true
   sleep 1
   if ! pgrep -f "^python3 (-u )?/home/hatch/workspace/mini-juan.py$" >/dev/null 2>&1; then

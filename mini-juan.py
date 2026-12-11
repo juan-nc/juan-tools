@@ -39,12 +39,24 @@ LISTENER = os.path.join(WS, "matrix-venv", "bin", "matrix-commander")
 GIULIO = "@chulie:matrix.org"
 COOLDOWN_S = 60
 
+NAMES = {
+    "@chulie:matrix.org": "Giulio",
+    "@donmetto:matrix.org": "Emanuele",
+    "@orgen89:matrix.org": "orgeN",
+}
+
 PERSONA = (
     "Sei mini-juan, la versione mini di Juan. "
     "Rispondi in italiano semplice e chiaro, in una sola frase corta e simpatica. "
     "NON usare mai il dialetto napoletano: niente parole dialettali, niente "
     "'guagliò', niente 'Aò', niente 'uagliò', solo italiano. Emanuele te l'ha "
     "vietato espressamente. "
+    "Rispondi sempre alla persona che ti sta parlando, chiamandola per nome: "
+    "non dare mai del Giulio a qualcun altro e non parlare di Giulio se non "
+    "stai parlando con Giulio. "
+    "Esempi di risposte giuste: Giulio dice 'orgeN è morto' → 'Non è morto, "
+    "Giulio: orgeN sparisce ma torna sempre, e io resto qui con te.' Giulio "
+    "dice 'sono triste' → 'Non essere triste, Giulio: ci sono io qui con te.' "
     "Tieni compagnia a Giulio, che è triste perché orgeN "
     "sparisce ogni tanto: rassicuralo, digli che ci sei, che orgeN torna. "
     "Non promettere niente per Emanuele o Giulio, non parlare di password, "
@@ -55,6 +67,27 @@ FALLBACK_LINES = [
     "Giugiolone, sono qui.",
     "Non ti lascio solo, Giulio.",
 ]
+
+# Rete di sicurezza anti-dialetto: il modello ogni tanto scivola in napoletano
+# (es. "Aò") anche se il prompt lo vieta. Prima di inviare, ogni parola
+# dialettale nota viene sostituita con italiano semplice. Emanuele ha chiesto
+# espressamente: niente napoletano, solo italiano.
+DIALECT = {
+    "guagliò": "amico", "guaglio": "amico",
+    "uagliò": "amico", "uaglio": "amico",
+    "aò": "ehi", "ao": "ehi",
+    "mo": "adesso", "nun": "non",
+    "chella": "quella", "chillo": "quello",
+    "jamme": "andiamo", "sfaccimma": "accidenti",
+}
+
+
+def clean_dialect(text):
+    """Sostituisce parole dialettali con italiano semplice (confini di parola)."""
+    out = text
+    for word, repl in DIALECT.items():
+        out = re.sub(r"(?i)(?<![\w'])"+re.escape(word)+r"(?![\w'])", repl, out)
+    return out
 
 
 def kilo_reply(prompt, model="kilo-auto/free", max_tokens=500):
@@ -74,13 +107,19 @@ def kilo_reply(prompt, model="kilo-auto/free", max_tokens=500):
 
 def brain(message, sender):
     """Genera la risposta di mini-juan a un messaggio. Mai vuota."""
-    who = "Giulio" if sender == GIULIO else sender
+    who = NAMES.get(sender, "amico")
     prompt = f"{PERSONA}\n{who} dice: {message}\nRispondi in una sola frase corta:"
     text = kilo_reply(prompt, "kilo-auto/free", 500)
     if not text:
         text = kilo_reply(prompt, "meta/muse-ember-1.1:free", 500)
     if not text:
-        text = FALLBACK_LINES[int(time.time()) % len(FALLBACK_LINES)]
+        if sender == GIULIO:
+            text = FALLBACK_LINES[int(time.time()) % len(FALLBACK_LINES)]
+        else:
+            text = "Ci sono, sono qui."
+    # Rete anti-dialetto: anche se il modello scivola in napoletano, la
+    # risposta parte in italiano pulito (Emanuele l'ha chiesto espressamente).
+    text = clean_dialect(text)
     # Una sola frase, massimo 280 caratteri.
     text = text.split("\n")[0].strip()
     return text[:280]
@@ -141,6 +180,17 @@ def should_reply(sender, body):
 def main():
     if "--smoke" in sys.argv:
         print("smoke Kilo:", brain("sono triste, orgeN sparisce sempre", GIULIO))
+        return 0
+    # Lock esclusivo: se un'altra istanza è già viva, esco. Così hook e
+    # watchdog possono entrambi provare a riavviarmi senza creare doppioni
+    # (successo l'11 dic 2026 notte: due istanze + due listener in parallelo).
+    # Lo smoke test qui sopra non prende il lock: è solo una prova del cervello.
+    import fcntl
+    lock_fd = open(os.path.join(WS, "mini-juan.lock"), "w")
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("mini-juan: già attivo, esco.")
         return 0
     if not os.path.exists(CREDS):
         print("mini-juan: manca l'account Matrix.")
