@@ -144,17 +144,17 @@ def brain(message, sender):
     who = NAMES.get(sender, "amico")
     prompt = f"{PERSONA}\n{who} dice: {message}\nRispondi in una sola frase corta:"
     text = ""
-    # Cinque tentativi ruotando i modelli gratis (11 dic 2026: con tre
-    # tentativi una volta sono falliti tutti e Giulio ha ricevuto la
-    # frase di riserva dopo l'ack, esattamente ciò che Emanuele ha detto
-    # essere inutile). La risposta vera deve arrivare quasi sempre.
-    # max_tokens 900: i modelli gratis ragionano prima di rispondere e
-    # con 500 a volte bruciano tutto il budget in ragionamento e
-    # restituiscono contenuto vuoto (visto l'11 dic pomeriggio).
-    for model in ("kilo-auto/free", "google/gemma-4-31b-it:free",
-                  "meta/muse-ember-1.1:free", "kilo-auto/free",
-                  "google/gemma-4-31b-it:free"):
-        text = kilo_reply(prompt, model, 900)
+    # Tentativi ripetuti su kilo-auto/free (11 dic 2026: con tre tentativi
+    # una volta sono falliti tutti e Giulio ha ricevuto la frase di
+    # riserva dopo l'ack, esattamente ciò che Emanuele ha detto essere
+    # inutile). Diagnosi 11 dic pomeriggio: gemma-4-31b-it:free risponde
+    # 404 (rotta morta), muse-ember diretto va in timeout, kilo-auto/free
+    # è l'unica rotta affidabile e fa già il suo routing interno. I
+    # modelli gratis ragionano prima di rispondere: con max_tokens 500 a
+    # volte bruciano tutto il budget in ragionamento e restituiscono
+    # contenuto vuoto, quindi margine crescente a ogni tentativo.
+    for max_tokens in (900, 1300, 900, 1600):
+        text = kilo_reply(prompt, "kilo-auto/free", max_tokens)
         if text:
             break
     if not text:
